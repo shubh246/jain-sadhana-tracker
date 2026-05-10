@@ -1,25 +1,37 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 
-// --- Storage ---
-const STORAGE_PREFIX = "jain_sadhana_";
-function loadJSON(key, fallback) {
+// --- Auth ---
+const USERS_KEY = "jain_users";
+const SESSION_KEY = "jain_session";
+
+function getUsers() {
+  try { return JSON.parse(localStorage.getItem(USERS_KEY) || "[]"); }
+  catch { return []; }
+}
+function saveUsers(users) {
+  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+}
+function getCurrentUser() {
+  return localStorage.getItem(SESSION_KEY) || null;
+}
+function persistCurrentUser(username) {
+  if (username) localStorage.setItem(SESSION_KEY, username);
+  else localStorage.removeItem(SESSION_KEY);
+}
+
+// --- User-scoped Storage ---
+function loadJSON(username, key, fallback) {
   try {
-    const v = localStorage.getItem(STORAGE_PREFIX + key);
+    const v = localStorage.getItem(`jain_${username}_${key}`);
     return v ? JSON.parse(v) : fallback;
   } catch { return fallback; }
 }
-function saveJSON(key, value) {
-  localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
+function saveJSON(username, key, value) {
+  localStorage.setItem(`jain_${username}_${key}`, JSON.stringify(value));
 }
 
 // --- Defaults ---
-const DEFAULT_PRACTICES = [
-  { id: "navkar", name: "Navkar Mantra", icon: "🙏", target: 108, unit: "times", color: "#C77B30" },
-  { id: "samayik", name: "Samayik", icon: "🧘", target: 48, unit: "min", color: "#8B5E3C" },
-  { id: "pratikraman", name: "Pratikraman", icon: "📿", target: 1, unit: "session", color: "#B8860B" },
-  { id: "writing", name: "Navkar Writing", icon: "✍️", target: 5, unit: "pages", color: "#9B6B3D" },
-  { id: "jap", name: "Jap (Chanting)", icon: "🔔", target: 27, unit: "mala", color: "#A0522D" },
-];
+const PRACTICE = { id: "writing", name: "Navkar Mantra Writing", icon: "✍️", target: 12, unit: "times", color: "#C77B30" };
 
 const DEFAULT_MILESTONES = [
   { days: 7, gift: "🪷 Lotus Badge", message: "Jai Jinendra! 7 days of devotion!" },
@@ -41,6 +53,135 @@ const JAIN_QUOTES = [
 const today = () => new Date().toISOString().split("T")[0];
 const formatDate = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
+const SHARED_STYLES = `
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Nunito:wght@400;600;700&display=swap');
+  @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+  @keyframes popIn { from { transform: scale(0.7); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+  @keyframes pulse { 0%,100% { transform: scale(1) } 50% { transform: scale(1.15) } }
+  @keyframes float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
+  @keyframes shimmer { 0% { background-position: -200% 0 } 100% { background-position: 200% 0 } }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0D0A06; }
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-thumb { background: rgba(199,123,48,0.3); border-radius: 4px; }
+  input::placeholder { color: #6B5D4D; }
+`;
+
+// --- Login Screen ---
+function LoginScreen({ onLogin }) {
+  const [mode, setMode] = useState("login");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+
+  const inputStyle = {
+    width: "100%", padding: "12px 16px", borderRadius: 10,
+    background: "#1A0F05", color: "#E8D5B5", border: "1px solid rgba(199,123,48,0.3)",
+    fontSize: 15, outline: "none", marginBottom: 12, fontFamily: "'Nunito', sans-serif",
+  };
+
+  const handle = () => {
+    setError("");
+    const u = username.trim().toLowerCase();
+    const p = password;
+    if (!u || !p) { setError("Please enter username and password."); return; }
+
+    const users = getUsers();
+    if (mode === "register") {
+      if (users.find(x => x.username === u)) { setError("Username already taken."); return; }
+      const updated = [...users, { username: u, password: p }];
+      saveUsers(updated);
+      persistCurrentUser(u);
+      onLogin(u);
+    } else {
+      const user = users.find(x => x.username === u && x.password === p);
+      if (!user) { setError("Invalid username or password."); return; }
+      persistCurrentUser(u);
+      onLogin(u);
+    }
+  };
+
+  return (
+    <div style={{
+      minHeight: "100vh",
+      background: "linear-gradient(170deg, #0D0A06 0%, #1A0F05 40%, #0D0A06 100%)",
+      display: "flex", alignItems: "center", justifyContent: "center",
+      padding: 20, fontFamily: "'Nunito', sans-serif",
+    }}>
+      <style>{SHARED_STYLES}</style>
+      <div style={{
+        position: "fixed", top: -80, right: -80, width: 280, height: 280, borderRadius: "50%",
+        background: "radial-gradient(circle, rgba(199,123,48,0.06) 0%, transparent 70%)", pointerEvents: "none",
+      }} />
+      <div style={{
+        width: "100%", maxWidth: 380,
+        background: "linear-gradient(160deg, #2A1A0A 0%, #1A0F05 100%)",
+        border: "1px solid rgba(199,123,48,0.2)", borderRadius: 20, padding: "40px 32px",
+        boxShadow: "0 0 80px rgba(199,123,48,0.12)",
+      }}>
+        <div style={{ textAlign: "center", marginBottom: 32 }}>
+          <div style={{ fontSize: 40, marginBottom: 12 }}>☸</div>
+          <div style={{ fontSize: 11, letterSpacing: 5, color: "#8B7355", textTransform: "uppercase", marginBottom: 8 }}>
+            Jain Sadhana
+          </div>
+          <h1 style={{
+            fontFamily: "'Playfair Display', serif", fontSize: 28, margin: "0 0 8px",
+            background: "linear-gradient(135deg, #C77B30, #FFD700, #C77B30)",
+            backgroundSize: "200% 100%", animation: "shimmer 4s linear infinite",
+            WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
+          }}>Streak Tracker</h1>
+          <p style={{ color: "#8B7355", fontSize: 13 }}>
+            {mode === "login" ? "Sign in to continue your sadhana" : "Begin your sadhana journey"}
+          </p>
+        </div>
+
+        <input
+          placeholder="Username"
+          value={username}
+          onChange={e => setUsername(e.target.value)}
+          onKeyDown={e => e.key === "Enter" && handle()}
+          style={inputStyle}
+          autoComplete="username"
+        />
+        <input
+          type="password"
+          placeholder="Password"
+          value={password}
+          onChange={e => setPassword(e.target.value)}
+          onKeyDown={e => e.key === "Enter" && handle()}
+          style={inputStyle}
+          autoComplete={mode === "login" ? "current-password" : "new-password"}
+        />
+
+        {error && (
+          <div style={{ color: "#E57373", fontSize: 13, marginBottom: 12, textAlign: "center" }}>{error}</div>
+        )}
+
+        <button onClick={handle} style={{
+          width: "100%", padding: "13px", borderRadius: 10,
+          background: "linear-gradient(135deg, #C77B30, #8B5E3C)", color: "#FFF",
+          border: "none", fontSize: 15, cursor: "pointer", fontWeight: 700, letterSpacing: 0.5,
+          fontFamily: "'Nunito', sans-serif",
+        }}>
+          {mode === "login" ? "Sign In 🙏" : "Create Account 🙏"}
+        </button>
+
+        <div style={{ textAlign: "center", marginTop: 20 }}>
+          <span style={{ color: "#8B7355", fontSize: 13 }}>
+            {mode === "login" ? "New here? " : "Already have an account? "}
+          </span>
+          <button
+            onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}
+            style={{ background: "none", border: "none", color: "#C77B30", fontSize: 13, cursor: "pointer", fontWeight: 700 }}
+          >
+            {mode === "login" ? "Create Account" : "Sign In"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // --- Sub Components ---
 
 function StreakFire({ count }) {
@@ -58,23 +199,20 @@ function StreakFire({ count }) {
   );
 }
 
-function CalendarHeatmap({ logs, practiceId }) {
+function CalendarHeatmap({ logs }) {
   const cells = [];
   const now = new Date();
   for (let i = 34; i >= 0; i--) {
     const d = new Date(now);
     d.setDate(d.getDate() - i);
     const key = d.toISOString().split("T")[0];
-    const done = logs[key]?.[practiceId]?.done;
+    const done = logs[key]?.[PRACTICE.id]?.done;
     cells.push(
       <div key={key} title={`${formatDate(key)}${done ? " ✓" : ""}`} style={{
         width: 14, height: 14, borderRadius: 3,
-        background: done
-          ? "linear-gradient(135deg, #C77B30, #FFD700)"
-          : "rgba(255,255,255,0.06)",
+        background: done ? "linear-gradient(135deg, #C77B30, #FFD700)" : "rgba(255,255,255,0.06)",
         border: key === today() ? "2px solid #FFD700" : "1px solid rgba(255,255,255,0.05)",
-        transition: "all 0.2s",
-        cursor: "default",
+        transition: "all 0.2s", cursor: "default",
       }} />
     );
   }
@@ -135,21 +273,20 @@ function GiftPopup({ milestone, onClose }) {
         <button onClick={onClose} style={{
           background: "linear-gradient(135deg, #C77B30, #8B5E3C)", color: "#FFF",
           border: "none", borderRadius: 12, padding: "12px 36px", fontSize: 15,
-          cursor: "pointer", fontWeight: 600, letterSpacing: 0.5,
+          cursor: "pointer", fontWeight: 600, letterSpacing: 0.5, fontFamily: "'Nunito', sans-serif",
         }}>Jai Jinendra 🙏</button>
       </div>
     </div>
   );
 }
 
-function AlertManager({ alerts, setAlerts, practices }) {
-  const [newAlert, setNewAlert] = useState({ practiceId: practices[0]?.id || "", time: "06:00", enabled: true });
+function AlertManager({ username, alerts, setAlerts }) {
+  const [time, setTime] = useState("06:00");
 
   const addAlert = () => {
-    if (!newAlert.practiceId || !newAlert.time) return;
-    const updated = [...alerts, { ...newAlert, id: Date.now().toString() }];
+    const updated = [...alerts, { id: Date.now().toString(), time, enabled: true }];
     setAlerts(updated);
-    saveJSON("alerts", updated);
+    saveJSON(username, "alerts", updated);
     if ("Notification" in window && Notification.permission !== "granted") {
       Notification.requestPermission();
     }
@@ -158,13 +295,13 @@ function AlertManager({ alerts, setAlerts, practices }) {
   const removeAlert = (id) => {
     const updated = alerts.filter(a => a.id !== id);
     setAlerts(updated);
-    saveJSON("alerts", updated);
+    saveJSON(username, "alerts", updated);
   };
 
   const toggleAlert = (id) => {
     const updated = alerts.map(a => a.id === id ? { ...a, enabled: !a.enabled } : a);
     setAlerts(updated);
-    saveJSON("alerts", updated);
+    saveJSON(username, "alerts", updated);
   };
 
   return (
@@ -174,60 +311,48 @@ function AlertManager({ alerts, setAlerts, practices }) {
         padding: 16, background: "rgba(199,123,48,0.06)", borderRadius: 12,
         border: "1px solid rgba(199,123,48,0.15)",
       }}>
-        <select value={newAlert.practiceId} onChange={e => setNewAlert(p => ({ ...p, practiceId: e.target.value }))}
-          style={{
-            flex: "1 1 140px", padding: "10px 14px", borderRadius: 8,
-            background: "#1A0F05", color: "#E8D5B5", border: "1px solid rgba(199,123,48,0.3)", fontSize: 14,
-          }}>
-          {practices.map(p => <option key={p.id} value={p.id}>{p.icon} {p.name}</option>)}
-        </select>
-        <input type="time" value={newAlert.time}
-          onChange={e => setNewAlert(p => ({ ...p, time: e.target.value }))}
-          style={{
-            flex: "0 0 120px", padding: "10px 14px", borderRadius: 8,
-            background: "#1A0F05", color: "#E8D5B5", border: "1px solid rgba(199,123,48,0.3)", fontSize: 14,
-          }} />
+        <input type="time" value={time} onChange={e => setTime(e.target.value)} style={{
+          flex: 1, padding: "10px 14px", borderRadius: 8,
+          background: "#1A0F05", color: "#E8D5B5", border: "1px solid rgba(199,123,48,0.3)", fontSize: 14,
+        }} />
         <button onClick={addAlert} style={{
-          flex: "0 0 auto", padding: "10px 20px", borderRadius: 8,
+          padding: "10px 20px", borderRadius: 8,
           background: "linear-gradient(135deg, #C77B30, #8B5E3C)", color: "#FFF",
           border: "none", fontSize: 14, cursor: "pointer", fontWeight: 600,
         }}>+ Add Reminder</button>
       </div>
       {alerts.length === 0 && (
         <p style={{ color: "#8B7355", fontSize: 14, textAlign: "center", padding: 24 }}>
-          No reminders set yet. Add one above to stay consistent with your sadhana.
+          No reminders set yet. Add one above to stay consistent.
         </p>
       )}
-      {alerts.map(a => {
-        const pr = practices.find(p => p.id === a.practiceId);
-        return (
-          <div key={a.id} style={{
-            display: "flex", alignItems: "center", gap: 12, padding: "12px 16px",
-            background: a.enabled ? "rgba(199,123,48,0.08)" : "rgba(255,255,255,0.02)",
-            borderRadius: 12, marginBottom: 8,
-            border: `1px solid ${a.enabled ? "rgba(199,123,48,0.2)" : "rgba(255,255,255,0.05)"}`,
-            opacity: a.enabled ? 1 : 0.5, transition: "all 0.3s",
-          }}>
-            <span style={{ fontSize: 22 }}>{pr?.icon || "🔔"}</span>
-            <div style={{ flex: 1 }}>
-              <div style={{ color: "#E8D5B5", fontSize: 14, fontWeight: 600 }}>{pr?.name || "Unknown"}</div>
-              <div style={{ color: "#8B7355", fontSize: 12 }}>Daily at {a.time}</div>
-            </div>
-            <button onClick={() => toggleAlert(a.id)} style={{
-              background: "none", border: "none", fontSize: 20, cursor: "pointer",
-              color: a.enabled ? "#4CAF50" : "#666",
-            }}>{a.enabled ? "🔔" : "🔕"}</button>
-            <button onClick={() => removeAlert(a.id)} style={{
-              background: "none", border: "none", fontSize: 18, cursor: "pointer", color: "#C75050",
-            }}>✕</button>
+      {alerts.map(a => (
+        <div key={a.id} style={{
+          display: "flex", alignItems: "center", gap: 12, padding: "12px 16px",
+          background: a.enabled ? "rgba(199,123,48,0.08)" : "rgba(255,255,255,0.02)",
+          borderRadius: 12, marginBottom: 8,
+          border: `1px solid ${a.enabled ? "rgba(199,123,48,0.2)" : "rgba(255,255,255,0.05)"}`,
+          opacity: a.enabled ? 1 : 0.5, transition: "all 0.3s",
+        }}>
+          <span style={{ fontSize: 22 }}>✍️</span>
+          <div style={{ flex: 1 }}>
+            <div style={{ color: "#E8D5B5", fontSize: 14, fontWeight: 600 }}>Navkar Mantra Writing</div>
+            <div style={{ color: "#8B7355", fontSize: 12 }}>Daily at {a.time}</div>
           </div>
-        );
-      })}
+          <button onClick={() => toggleAlert(a.id)} style={{
+            background: "none", border: "none", fontSize: 20, cursor: "pointer",
+            color: a.enabled ? "#4CAF50" : "#666",
+          }}>{a.enabled ? "🔔" : "🔕"}</button>
+          <button onClick={() => removeAlert(a.id)} style={{
+            background: "none", border: "none", fontSize: 18, cursor: "pointer", color: "#C75050",
+          }}>✕</button>
+        </div>
+      ))}
     </div>
   );
 }
 
-function MilestoneEditor({ milestones, setMilestones }) {
+function MilestoneEditor({ username, milestones, setMilestones }) {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ days: "", gift: "", message: "" });
 
@@ -238,20 +363,22 @@ function MilestoneEditor({ milestones, setMilestones }) {
     const entry = { days: parseInt(form.days), gift: form.gift, message: form.message };
     if (!entry.days || !entry.gift) return;
     let updated;
-    if (editing === "new") {
-      updated = [...milestones, entry].sort((a, b) => a.days - b.days);
-    } else {
-      updated = milestones.map((m, i) => i === editing ? entry : m).sort((a, b) => a.days - b.days);
-    }
+    if (editing === "new") updated = [...milestones, entry].sort((a, b) => a.days - b.days);
+    else updated = milestones.map((m, i) => i === editing ? entry : m).sort((a, b) => a.days - b.days);
     setMilestones(updated);
-    saveJSON("milestones", updated);
+    saveJSON(username, "milestones", updated);
     setEditing(null);
   };
 
   const remove = (i) => {
     const updated = milestones.filter((_, j) => j !== i);
     setMilestones(updated);
-    saveJSON("milestones", updated);
+    saveJSON(username, "milestones", updated);
+  };
+
+  const inputStyle = {
+    padding: "10px 12px", borderRadius: 8,
+    background: "#1A0F05", color: "#E8D5B5", border: "1px solid rgba(199,123,48,0.3)", fontSize: 14,
   };
 
   return (
@@ -264,24 +391,14 @@ function MilestoneEditor({ milestones, setMilestones }) {
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
             <input type="number" placeholder="Days" value={form.days}
               onChange={e => setForm(p => ({ ...p, days: e.target.value }))}
-              style={{
-                width: 80, padding: "10px 12px", borderRadius: 8,
-                background: "#1A0F05", color: "#E8D5B5", border: "1px solid rgba(199,123,48,0.3)", fontSize: 14,
-              }} />
+              style={{ ...inputStyle, width: 80 }} />
             <input placeholder="Gift (e.g. 🪷 Lotus Badge)" value={form.gift}
               onChange={e => setForm(p => ({ ...p, gift: e.target.value }))}
-              style={{
-                flex: 1, minWidth: 160, padding: "10px 12px", borderRadius: 8,
-                background: "#1A0F05", color: "#E8D5B5", border: "1px solid rgba(199,123,48,0.3)", fontSize: 14,
-              }} />
+              style={{ ...inputStyle, flex: 1, minWidth: 160 }} />
           </div>
           <input placeholder="Congratulations message" value={form.message}
             onChange={e => setForm(p => ({ ...p, message: e.target.value }))}
-            style={{
-              width: "100%", padding: "10px 12px", borderRadius: 8, boxSizing: "border-box",
-              background: "#1A0F05", color: "#E8D5B5", border: "1px solid rgba(199,123,48,0.3)",
-              fontSize: 14, marginBottom: 12,
-            }} />
+            style={{ ...inputStyle, width: "100%", marginBottom: 12 }} />
           <div style={{ display: "flex", gap: 8 }}>
             <button onClick={save} style={{
               padding: "8px 24px", borderRadius: 8,
@@ -310,12 +427,8 @@ function MilestoneEditor({ milestones, setMilestones }) {
             <div style={{ color: "#E8D5B5", fontSize: 14, fontWeight: 600 }}>{m.gift}</div>
             <div style={{ color: "#8B7355", fontSize: 12 }}>Day {m.days} — {m.message}</div>
           </div>
-          <button onClick={() => startEdit(m, i)} style={{
-            background: "none", border: "none", fontSize: 16, cursor: "pointer", color: "#C77B30",
-          }}>✏️</button>
-          <button onClick={() => remove(i)} style={{
-            background: "none", border: "none", fontSize: 16, cursor: "pointer", color: "#C75050",
-          }}>✕</button>
+          <button onClick={() => startEdit(m, i)} style={{ background: "none", border: "none", fontSize: 16, cursor: "pointer", color: "#C77B30" }}>✏️</button>
+          <button onClick={() => remove(i)} style={{ background: "none", border: "none", fontSize: 16, cursor: "pointer", color: "#C75050" }}>✕</button>
         </div>
       ))}
       {editing === null && (
@@ -329,201 +442,86 @@ function MilestoneEditor({ milestones, setMilestones }) {
   );
 }
 
-function PracticeManager({ practices, setPractices }) {
-  const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({ name: "", icon: "", target: "", unit: "", color: "#C77B30" });
-
-  const startAdd = () => { setForm({ name: "", icon: "🙏", target: "", unit: "times", color: "#C77B30" }); setEditing("new"); };
-  const startEdit = (p, i) => { setForm({ name: p.name, icon: p.icon, target: p.target.toString(), unit: p.unit, color: p.color }); setEditing(i); };
-
-  const save = () => {
-    const entry = {
-      id: editing === "new" ? `custom_${Date.now()}` : practices[editing].id,
-      name: form.name, icon: form.icon, target: parseInt(form.target) || 1,
-      unit: form.unit, color: form.color,
-    };
-    if (!entry.name) return;
-    let updated;
-    if (editing === "new") updated = [...practices, entry];
-    else updated = practices.map((p, i) => i === editing ? { ...p, ...entry } : p);
-    setPractices(updated);
-    saveJSON("practices", updated);
-    setEditing(null);
-  };
-
-  const remove = (i) => {
-    const updated = practices.filter((_, j) => j !== i);
-    setPractices(updated);
-    saveJSON("practices", updated);
-  };
-
-  return (
-    <div>
-      {editing !== null && (
-        <div style={{
-          padding: 16, background: "rgba(199,123,48,0.08)", borderRadius: 12,
-          border: "1px solid rgba(199,123,48,0.2)", marginBottom: 16,
-        }}>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
-            <input placeholder="Icon (emoji)" value={form.icon}
-              onChange={e => setForm(p => ({ ...p, icon: e.target.value }))}
-              style={{
-                width: 60, padding: "10px", borderRadius: 8, textAlign: "center",
-                background: "#1A0F05", color: "#E8D5B5", border: "1px solid rgba(199,123,48,0.3)", fontSize: 18,
-              }} />
-            <input placeholder="Practice name" value={form.name}
-              onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
-              style={{
-                flex: 1, minWidth: 120, padding: "10px 12px", borderRadius: 8,
-                background: "#1A0F05", color: "#E8D5B5", border: "1px solid rgba(199,123,48,0.3)", fontSize: 14,
-              }} />
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-            <input type="number" placeholder="Target" value={form.target}
-              onChange={e => setForm(p => ({ ...p, target: e.target.value }))}
-              style={{
-                width: 80, padding: "10px 12px", borderRadius: 8,
-                background: "#1A0F05", color: "#E8D5B5", border: "1px solid rgba(199,123,48,0.3)", fontSize: 14,
-              }} />
-            <select value={form.unit} onChange={e => setForm(p => ({ ...p, unit: e.target.value }))}
-              style={{
-                flex: 1, padding: "10px 12px", borderRadius: 8,
-                background: "#1A0F05", color: "#E8D5B5", border: "1px solid rgba(199,123,48,0.3)", fontSize: 14,
-              }}>
-              {["times", "min", "pages", "mala", "session", "rounds"].map(u => <option key={u} value={u}>{u}</option>)}
-            </select>
-            <input type="color" value={form.color}
-              onChange={e => setForm(p => ({ ...p, color: e.target.value }))}
-              style={{ width: 44, height: 44, borderRadius: 8, border: "none", cursor: "pointer", background: "none" }} />
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button onClick={save} style={{
-              padding: "8px 24px", borderRadius: 8,
-              background: "linear-gradient(135deg, #C77B30, #8B5E3C)", color: "#FFF",
-              border: "none", fontSize: 14, cursor: "pointer", fontWeight: 600,
-            }}>Save</button>
-            <button onClick={() => setEditing(null)} style={{
-              padding: "8px 24px", borderRadius: 8, background: "transparent", color: "#8B7355",
-              border: "1px solid rgba(199,123,48,0.2)", fontSize: 14, cursor: "pointer",
-            }}>Cancel</button>
-          </div>
-        </div>
-      )}
-      {practices.map((pr, i) => (
-        <div key={pr.id} style={{
-          display: "flex", alignItems: "center", gap: 12, padding: "12px 16px",
-          background: "rgba(199,123,48,0.06)", borderRadius: 12, marginBottom: 8,
-          border: "1px solid rgba(199,123,48,0.12)",
-        }}>
-          <span style={{ fontSize: 22 }}>{pr.icon}</span>
-          <div style={{ flex: 1 }}>
-            <div style={{ color: "#E8D5B5", fontSize: 14, fontWeight: 600 }}>{pr.name}</div>
-            <div style={{ color: "#8B7355", fontSize: 12 }}>Target: {pr.target} {pr.unit}</div>
-          </div>
-          <button onClick={() => startEdit(pr, i)} style={{
-            background: "none", border: "none", fontSize: 16, cursor: "pointer", color: "#C77B30",
-          }}>✏️</button>
-          <button onClick={() => remove(i)} style={{
-            background: "none", border: "none", fontSize: 16, cursor: "pointer", color: "#C75050",
-          }}>✕</button>
-        </div>
-      ))}
-      {editing === null && (
-        <button onClick={startAdd} style={{
-          width: "100%", padding: "12px", borderRadius: 12, marginTop: 8,
-          background: "transparent", color: "#C77B30", fontSize: 14,
-          border: "1px dashed rgba(199,123,48,0.3)", cursor: "pointer",
-        }}>+ Add New Practice</button>
-      )}
-    </div>
-  );
-}
-
-// --- Main App ---
-export default function App() {
-  const [practices, setPractices] = useState(() => loadJSON("practices", DEFAULT_PRACTICES));
-  const [logs, setLogs] = useState(() => loadJSON("logs", {}));
-  const [milestones, setMilestones] = useState(() => loadJSON("milestones", DEFAULT_MILESTONES));
-  const [alerts, setAlerts] = useState(() => loadJSON("alerts", []));
+// --- Tracker App (logged-in) ---
+function TrackerApp({ username, onLogout }) {
+  const [logs, setLogs] = useState(() => loadJSON(username, "logs", {}));
+  const [milestones, setMilestones] = useState(() => loadJSON(username, "milestones", DEFAULT_MILESTONES));
+  const [alerts, setAlerts] = useState(() => loadJSON(username, "alerts", []));
   const [tab, setTab] = useState("home");
   const [popup, setPopup] = useState(null);
-  const [expandedCard, setExpandedCard] = useState(null);
+  const [expanded, setExpanded] = useState(true);
   const alertTimers = useRef([]);
 
   const dailyQuote = JAIN_QUOTES[new Date().getDate() % JAIN_QUOTES.length];
 
-  const getStreak = useCallback((practiceId) => {
+  const getStreak = useCallback(() => {
+    const pid = PRACTICE.id;
     let streak = 0;
     const d = new Date();
     const todayKey = d.toISOString().split("T")[0];
-    const todayDone = logs[todayKey]?.[practiceId]?.done;
+    const todayDone = logs[todayKey]?.[pid]?.done;
     if (!todayDone) {
       const y = new Date(d); y.setDate(y.getDate() - 1);
-      if (!logs[y.toISOString().split("T")[0]]?.[practiceId]?.done) return 0;
+      if (!logs[y.toISOString().split("T")[0]]?.[pid]?.done) return 0;
     }
     const start = todayDone ? new Date() : (() => { const x = new Date(); x.setDate(x.getDate() - 1); return x; })();
     for (let i = 0; i < 1000; i++) {
       const dd = new Date(start); dd.setDate(dd.getDate() - i);
-      if (logs[dd.toISOString().split("T")[0]]?.[practiceId]?.done) streak++;
+      if (logs[dd.toISOString().split("T")[0]]?.[pid]?.done) streak++;
       else break;
     }
     return streak;
   }, [logs]);
 
-  const togglePractice = (practiceId) => {
+  const toggleDone = () => {
     const d = today();
+    const pid = PRACTICE.id;
     const updated = { ...logs };
     if (!updated[d]) updated[d] = {};
-    if (!updated[d][practiceId]) updated[d][practiceId] = { done: false, count: 0 };
-    updated[d][practiceId].done = !updated[d][practiceId].done;
+    if (!updated[d][pid]) updated[d][pid] = { done: false, count: 0 };
+    updated[d][pid].done = !updated[d][pid].done;
     setLogs(updated);
-    saveJSON("logs", updated);
-    if (updated[d][practiceId].done) {
-      const newStreak = getStreak(practiceId) + (logs[d]?.[practiceId]?.done ? 0 : 1);
+    saveJSON(username, "logs", updated);
+    if (updated[d][pid].done) {
+      const newStreak = getStreak() + (logs[d]?.[pid]?.done ? 0 : 1);
       const hit = milestones.find(m => m.days === newStreak);
       if (hit) setTimeout(() => setPopup(hit), 400);
     }
   };
 
-  const updateCount = (practiceId, delta) => {
+  const updateCount = (delta) => {
     const d = today();
+    const pid = PRACTICE.id;
     const updated = { ...logs };
     if (!updated[d]) updated[d] = {};
-    if (!updated[d][practiceId]) updated[d][practiceId] = { done: false, count: 0 };
-    updated[d][practiceId].count = Math.max(0, (updated[d][practiceId].count || 0) + delta);
-    const pr = practices.find(p => p.id === practiceId);
-    if (pr && updated[d][practiceId].count >= pr.target && !updated[d][practiceId].done) {
-      updated[d][practiceId].done = true;
-      const newStreak = getStreak(practiceId) + 1;
+    if (!updated[d][pid]) updated[d][pid] = { done: false, count: 0 };
+    updated[d][pid].count = Math.max(0, (updated[d][pid].count || 0) + delta);
+    if (updated[d][pid].count >= PRACTICE.target && !updated[d][pid].done) {
+      updated[d][pid].done = true;
+      const newStreak = getStreak() + 1;
       const hit = milestones.find(m => m.days === newStreak);
       if (hit) setTimeout(() => setPopup(hit), 400);
     }
     setLogs(updated);
-    saveJSON("logs", updated);
+    saveJSON(username, "logs", updated);
   };
 
-  // Alert check loop
   useEffect(() => {
     alertTimers.current.forEach(clearInterval);
     alertTimers.current = [];
     if (!("Notification" in window)) return;
     const check = () => {
       const timeStr = new Date().toTimeString().slice(0, 5);
-      alerts.filter(a => a.enabled).forEach(a => {
-        if (a.time === timeStr) {
-          const pr = practices.find(p => p.id === a.practiceId);
-          if (pr && Notification.permission === "granted") {
-            new Notification("🙏 Jain Sadhana Reminder", {
-              body: `Time for ${pr.name}! Keep your streak alive.`,
-            });
-          }
+      alerts.filter(a => a.enabled && a.time === timeStr).forEach(() => {
+        if (Notification.permission === "granted") {
+          new Notification("🙏 Jain Sadhana Reminder", { body: "Time for Navkar Mantra Writing! Keep your streak alive." });
         }
       });
     };
     const id = setInterval(check, 60000);
     alertTimers.current.push(id);
     return () => alertTimers.current.forEach(clearInterval);
-  }, [alerts, practices]);
+  }, [alerts]);
 
   useEffect(() => {
     if ("Notification" in window && Notification.permission === "default" && alerts.length > 0) {
@@ -531,15 +529,14 @@ export default function App() {
     }
   }, [alerts]);
 
-  const totalStreak = practices.reduce((s, p) => s + getStreak(p.id), 0);
-  const todayCompleted = practices.filter(p => logs[today()]?.[p.id]?.done).length;
-  const earnedGifts = milestones.filter(m => practices.some(p => getStreak(p.id) >= m.days));
+  const streak = getStreak();
+  const todayLog = logs[today()]?.[PRACTICE.id] || { done: false, count: 0 };
+  const earnedGifts = milestones.filter(m => streak >= m.days);
 
   const tabs = [
     { id: "home", label: "Sadhana", icon: "🙏" },
     { id: "alerts", label: "Reminders", icon: "🔔" },
     { id: "rewards", label: "Rewards", icon: "🎁" },
-    { id: "manage", label: "Practices", icon: "⚙️" },
     { id: "trophies", label: "Trophies", icon: "🏆" },
   ];
 
@@ -547,53 +544,47 @@ export default function App() {
     <div style={{
       minHeight: "100vh",
       background: "linear-gradient(170deg, #0D0A06 0%, #1A0F05 40%, #0D0A06 100%)",
-      color: "#E8D5B5",
-      fontFamily: "'Nunito', sans-serif",
+      color: "#E8D5B5", fontFamily: "'Nunito', sans-serif",
       position: "relative", overflow: "hidden",
     }}>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Nunito:wght@400;600;700&display=swap');
-        @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
-        @keyframes popIn { from { transform: scale(0.7); opacity: 0 } to { transform: scale(1); opacity: 1 } }
-        @keyframes pulse { 0%,100% { transform: scale(1) } 50% { transform: scale(1.15) } }
-        @keyframes float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
-        @keyframes shimmer { 0% { background-position: -200% 0 } 100% { background-position: 200% 0 } }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { background: #0D0A06; }
-        ::-webkit-scrollbar { width: 4px; }
-        ::-webkit-scrollbar-thumb { background: rgba(199,123,48,0.3); border-radius: 4px; }
-        input::placeholder { color: #6B5D4D; }
-      `}</style>
+      <style>{SHARED_STYLES}</style>
 
-      {/* Decorative bg */}
       <div style={{ position: "fixed", top: -80, right: -80, width: 280, height: 280, borderRadius: "50%", background: "radial-gradient(circle, rgba(199,123,48,0.06) 0%, transparent 70%)", pointerEvents: "none" }} />
       <div style={{ position: "fixed", bottom: -60, left: -60, width: 220, height: 220, borderRadius: "50%", background: "radial-gradient(circle, rgba(139,94,60,0.05) 0%, transparent 70%)", pointerEvents: "none" }} />
 
       {/* Header */}
       <header style={{
-        padding: "32px 20px 20px", textAlign: "center",
+        padding: "28px 20px 16px", textAlign: "center",
         borderBottom: "1px solid rgba(199,123,48,0.1)",
         background: "linear-gradient(180deg, rgba(199,123,48,0.05) 0%, transparent 100%)",
+        position: "relative",
       }}>
-        <div style={{ fontSize: 11, letterSpacing: 5, color: "#8B7355", textTransform: "uppercase", marginBottom: 6 }}>
+        <div style={{ fontSize: 11, letterSpacing: 5, color: "#8B7355", textTransform: "uppercase", marginBottom: 4 }}>
           ☸ Jain Sadhana ☸
         </div>
         <h1 style={{
-          fontFamily: "'Playfair Display', serif", fontSize: 30, margin: 0,
+          fontFamily: "'Playfair Display', serif", fontSize: 28, margin: "0 0 4px",
           background: "linear-gradient(135deg, #C77B30, #FFD700, #C77B30)",
           backgroundSize: "200% 100%", animation: "shimmer 4s linear infinite",
-          WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
-          letterSpacing: 1.5,
+          WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", letterSpacing: 1.5,
         }}>Streak Tracker</h1>
 
-        <div style={{ display: "flex", justifyContent: "center", gap: 28, marginTop: 16 }}>
+        <div style={{ fontSize: 12, color: "#8B7355", marginBottom: 12 }}>
+          Signed in as <span style={{ color: "#C77B30", fontWeight: 700 }}>{username}</span>
+          <button onClick={onLogout} style={{
+            background: "none", border: "none", color: "#8B7355", fontSize: 12,
+            cursor: "pointer", marginLeft: 10, textDecoration: "underline",
+          }}>Sign out</button>
+        </div>
+
+        <div style={{ display: "flex", justifyContent: "center", gap: 28 }}>
           <div style={{ textAlign: "center" }}>
-            <StreakFire count={totalStreak} />
-            <div style={{ fontSize: 10, color: "#8B7355", marginTop: 2 }}>Total Streaks</div>
+            <StreakFire count={streak} />
+            <div style={{ fontSize: 10, color: "#8B7355", marginTop: 2 }}>Day Streak</div>
           </div>
           <div style={{ textAlign: "center" }}>
-            <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "'Playfair Display', serif", color: "#4CAF50" }}>
-              {todayCompleted}/{practices.length}
+            <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "'Playfair Display', serif", color: todayLog.done ? "#4CAF50" : "#E8D5B5" }}>
+              {todayLog.count}/{PRACTICE.target}
             </div>
             <div style={{ fontSize: 10, color: "#8B7355", marginTop: 2 }}>Today</div>
           </div>
@@ -610,7 +601,6 @@ export default function App() {
       <nav style={{
         display: "flex", padding: "8px 12px", gap: 4,
         borderBottom: "1px solid rgba(199,123,48,0.08)", background: "rgba(0,0,0,0.25)",
-        overflowX: "auto",
       }}>
         {tabs.map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} style={{
@@ -619,7 +609,7 @@ export default function App() {
             border: tab === t.id ? "1px solid rgba(199,123,48,0.2)" : "1px solid transparent",
             color: tab === t.id ? "#FFD700" : "#8B7355",
             fontSize: 11, cursor: "pointer", transition: "all 0.3s",
-            fontWeight: tab === t.id ? 700 : 400, whiteSpace: "nowrap",
+            fontWeight: tab === t.id ? 700 : 400,
           }}>
             <div style={{ fontSize: 16, marginBottom: 2 }}>{t.icon}</div>
             {t.label}
@@ -636,100 +626,103 @@ export default function App() {
               {formatDate(today())} — {new Date().toLocaleDateString("en-IN", { weekday: "long" })}
             </div>
 
-            {practices.map(pr => {
-              const streak = getStreak(pr.id);
-              const todayLog = logs[today()]?.[pr.id] || { done: false, count: 0 };
-              const expanded = expandedCard === pr.id;
-              return (
-                <div key={pr.id} style={{
-                  marginBottom: 12, borderRadius: 16, overflow: "hidden",
-                  background: todayLog.done
-                    ? "linear-gradient(135deg, rgba(76,175,80,0.08), rgba(199,123,48,0.06))"
-                    : "rgba(255,255,255,0.03)",
-                  border: `1px solid ${todayLog.done ? "rgba(76,175,80,0.2)" : "rgba(199,123,48,0.1)"}`,
+            {/* Practice Card */}
+            <div style={{
+              marginBottom: 16, borderRadius: 16, overflow: "hidden",
+              background: todayLog.done
+                ? "linear-gradient(135deg, rgba(76,175,80,0.08), rgba(199,123,48,0.06))"
+                : "rgba(255,255,255,0.03)",
+              border: `1px solid ${todayLog.done ? "rgba(76,175,80,0.2)" : "rgba(199,123,48,0.1)"}`,
+              transition: "all 0.3s",
+            }}>
+              <div style={{
+                display: "flex", alignItems: "center", gap: 12, padding: "16px 16px", cursor: "pointer",
+              }} onClick={() => setExpanded(e => !e)}>
+                <div style={{
+                  width: 50, height: 50, borderRadius: 14,
+                  background: `linear-gradient(135deg, ${PRACTICE.color}33, ${PRACTICE.color}11)`,
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  fontSize: 26, border: `1px solid ${PRACTICE.color}44`,
+                }}>{PRACTICE.icon}</div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: "#E8D5B5", marginBottom: 3 }}>{PRACTICE.name}</div>
+                  <div style={{ fontSize: 12, color: "#8B7355" }}>
+                    {todayLog.count}/{PRACTICE.target} {PRACTICE.unit} · {streak > 0 ? `🔥 ${streak}d streak` : "Start your streak!"}
+                  </div>
+                </div>
+                <button onClick={e => { e.stopPropagation(); toggleDone(); }} style={{
+                  width: 42, height: 42, borderRadius: 12,
+                  background: todayLog.done ? "linear-gradient(135deg, #4CAF50, #388E3C)" : "rgba(255,255,255,0.06)",
+                  border: todayLog.done ? "none" : "1px solid rgba(199,123,48,0.2)",
+                  color: "#FFF", fontSize: 22, cursor: "pointer",
+                  display: "flex", alignItems: "center", justifyContent: "center",
                   transition: "all 0.3s",
+                }}>{todayLog.done ? "✓" : "○"}</button>
+              </div>
+
+              {expanded && (
+                <div style={{
+                  padding: "0 16px 20px", borderTop: "1px solid rgba(199,123,48,0.08)",
+                  animation: "fadeIn 0.2s ease",
                 }}>
-                  <div style={{
-                    display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", cursor: "pointer",
-                  }} onClick={() => setExpandedCard(expanded ? null : pr.id)}>
-                    <div style={{
-                      width: 46, height: 46, borderRadius: 12,
-                      background: `linear-gradient(135deg, ${pr.color}33, ${pr.color}11)`,
+                  {/* Counter */}
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 24, padding: "20px 0 12px" }}>
+                    <button onClick={() => updateCount(-1)} style={{
+                      width: 46, height: 46, borderRadius: "50%",
+                      background: "rgba(199,123,48,0.15)", border: "1px solid rgba(199,123,48,0.2)",
+                      color: "#C77B30", fontSize: 26, cursor: "pointer",
                       display: "flex", alignItems: "center", justifyContent: "center",
-                      fontSize: 24, border: `1px solid ${pr.color}44`,
-                    }}>{pr.icon}</div>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 15, fontWeight: 700, color: "#E8D5B5", marginBottom: 2 }}>{pr.name}</div>
-                      <div style={{ fontSize: 12, color: "#8B7355" }}>
-                        {todayLog.count}/{pr.target} {pr.unit} · {streak > 0 ? `🔥 ${streak}d streak` : "No streak yet"}
-                      </div>
+                    }}>−</button>
+                    <div style={{ textAlign: "center" }}>
+                      <div style={{
+                        fontSize: 56, fontWeight: 700, fontFamily: "'Playfair Display', serif",
+                        color: todayLog.count >= PRACTICE.target ? "#4CAF50" : "#E8D5B5",
+                        lineHeight: 1,
+                      }}>{todayLog.count}</div>
+                      <div style={{ fontSize: 12, color: "#8B7355", marginTop: 4 }}>of {PRACTICE.target} {PRACTICE.unit}</div>
                     </div>
-                    <button onClick={e => { e.stopPropagation(); togglePractice(pr.id); }} style={{
-                      width: 38, height: 38, borderRadius: 10,
-                      background: todayLog.done ? "linear-gradient(135deg, #4CAF50, #388E3C)" : "rgba(255,255,255,0.06)",
-                      border: todayLog.done ? "none" : "1px solid rgba(199,123,48,0.2)",
-                      color: "#FFF", fontSize: 20, cursor: "pointer",
+                    <button onClick={() => updateCount(1)} style={{
+                      width: 46, height: 46, borderRadius: "50%",
+                      background: "linear-gradient(135deg, #C77B30, #8B5E3C)",
+                      border: "none", color: "#FFF", fontSize: 26, cursor: "pointer",
                       display: "flex", alignItems: "center", justifyContent: "center",
-                      transition: "all 0.3s",
-                    }}>{todayLog.done ? "✓" : "○"}</button>
+                    }}>+</button>
                   </div>
 
-                  {expanded && (
-                    <div style={{
-                      padding: "0 16px 16px", borderTop: "1px solid rgba(199,123,48,0.08)",
-                      animation: "fadeIn 0.2s ease",
-                    }}>
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 18, padding: "16px 0" }}>
-                        <button onClick={() => updateCount(pr.id, -1)} style={{
-                          width: 40, height: 40, borderRadius: "50%",
-                          background: "rgba(199,123,48,0.15)", border: "1px solid rgba(199,123,48,0.2)",
-                          color: "#C77B30", fontSize: 22, cursor: "pointer",
-                          display: "flex", alignItems: "center", justifyContent: "center",
-                        }}>−</button>
-                        <div style={{ textAlign: "center" }}>
-                          <div style={{
-                            fontSize: 36, fontWeight: 700, fontFamily: "'Playfair Display', serif",
-                            color: todayLog.count >= pr.target ? "#4CAF50" : "#E8D5B5",
-                          }}>{todayLog.count}</div>
-                          <div style={{ fontSize: 11, color: "#8B7355" }}>of {pr.target} {pr.unit}</div>
-                        </div>
-                        <button onClick={() => updateCount(pr.id, 1)} style={{
-                          width: 40, height: 40, borderRadius: "50%",
-                          background: "linear-gradient(135deg, #C77B30, #8B5E3C)",
-                          border: "none", color: "#FFF", fontSize: 22, cursor: "pointer",
-                          display: "flex", alignItems: "center", justifyContent: "center",
-                        }}>+</button>
-                      </div>
-                      <div style={{ display: "flex", gap: 6, justifyContent: "center", marginBottom: 12 }}>
-                        {[1, 5, 10, 27].filter(n => n <= pr.target).map(n => (
-                          <button key={n} onClick={() => updateCount(pr.id, n)} style={{
-                            padding: "5px 14px", borderRadius: 6,
-                            background: "rgba(199,123,48,0.1)", border: "1px solid rgba(199,123,48,0.15)",
-                            color: "#C77B30", fontSize: 12, cursor: "pointer",
-                          }}>+{n}</button>
-                        ))}
-                      </div>
-                      <div style={{ height: 4, background: "rgba(255,255,255,0.06)", borderRadius: 2, marginBottom: 8 }}>
-                        <div style={{
-                          height: "100%", borderRadius: 2,
-                          width: `${Math.min((todayLog.count / pr.target) * 100, 100)}%`,
-                          background: `linear-gradient(90deg, ${pr.color}, #FFD700)`,
-                          transition: "width 0.4s ease",
-                        }} />
-                      </div>
-                      <MilestoneBar streak={streak} milestones={milestones} />
-                      <div style={{ marginTop: 10 }}>
-                        <div style={{ fontSize: 10, color: "#8B7355", marginBottom: 4, letterSpacing: 1 }}>LAST 35 DAYS</div>
-                        <CalendarHeatmap logs={logs} practiceId={pr.id} />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                  {/* Quick-add buttons */}
+                  <div style={{ display: "flex", gap: 8, justifyContent: "center", marginBottom: 16 }}>
+                    {[1, 3, 6, 12].map(n => (
+                      <button key={n} onClick={() => updateCount(n)} style={{
+                        padding: "6px 16px", borderRadius: 8,
+                        background: "rgba(199,123,48,0.1)", border: "1px solid rgba(199,123,48,0.15)",
+                        color: "#C77B30", fontSize: 13, cursor: "pointer", fontWeight: 600,
+                      }}>+{n}</button>
+                    ))}
+                  </div>
 
+                  {/* Progress bar */}
+                  <div style={{ height: 6, background: "rgba(255,255,255,0.06)", borderRadius: 3, marginBottom: 10 }}>
+                    <div style={{
+                      height: "100%", borderRadius: 3,
+                      width: `${Math.min((todayLog.count / PRACTICE.target) * 100, 100)}%`,
+                      background: `linear-gradient(90deg, ${PRACTICE.color}, #FFD700)`,
+                      transition: "width 0.4s ease",
+                    }} />
+                  </div>
+
+                  <MilestoneBar streak={streak} milestones={milestones} />
+
+                  <div style={{ marginTop: 14 }}>
+                    <div style={{ fontSize: 10, color: "#8B7355", marginBottom: 4, letterSpacing: 1 }}>LAST 35 DAYS</div>
+                    <CalendarHeatmap logs={logs} />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Daily quote */}
             <div style={{
-              marginTop: 24, padding: 24, borderRadius: 16,
+              marginTop: 8, padding: 24, borderRadius: 16,
               background: "linear-gradient(135deg, rgba(199,123,48,0.06), rgba(139,94,60,0.04))",
               border: "1px solid rgba(199,123,48,0.1)", textAlign: "center",
             }}>
@@ -747,84 +740,75 @@ export default function App() {
 
         {tab === "alerts" && (
           <div>
-            <div style={{ marginBottom: 16 }}>
-              <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, margin: "0 0 4px", color: "#FFD700" }}>🔔 Daily Reminders</h2>
-              <p style={{ fontSize: 13, color: "#8B7355", margin: 0 }}>Set alerts to keep your sadhana consistent.</p>
-              {"Notification" in window && Notification.permission === "default" && (
-                <button onClick={() => Notification.requestPermission()} style={{
-                  marginTop: 10, padding: "8px 18px", borderRadius: 8,
-                  background: "linear-gradient(135deg, #C77B30, #8B5E3C)",
-                  border: "none", color: "#FFF", fontSize: 13, cursor: "pointer",
-                }}>Enable Browser Notifications</button>
-              )}
-            </div>
-            <AlertManager alerts={alerts} setAlerts={setAlerts} practices={practices} />
+            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, margin: "0 0 4px", color: "#FFD700" }}>🔔 Daily Reminders</h2>
+            <p style={{ fontSize: 13, color: "#8B7355", margin: "0 0 16px" }}>Set alerts to keep your sadhana consistent.</p>
+            {"Notification" in window && Notification.permission === "default" && (
+              <button onClick={() => Notification.requestPermission()} style={{
+                marginBottom: 16, padding: "8px 18px", borderRadius: 8,
+                background: "linear-gradient(135deg, #C77B30, #8B5E3C)",
+                border: "none", color: "#FFF", fontSize: 13, cursor: "pointer",
+              }}>Enable Browser Notifications</button>
+            )}
+            <AlertManager username={username} alerts={alerts} setAlerts={setAlerts} />
           </div>
         )}
 
         {tab === "rewards" && (
           <div>
             <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, margin: "0 0 4px", color: "#FFD700" }}>🎁 Milestone Rewards</h2>
-            <p style={{ fontSize: 13, color: "#8B7355", margin: "0 0 16px" }}>Configure your own streak rewards.</p>
-            <MilestoneEditor milestones={milestones} setMilestones={setMilestones} />
-          </div>
-        )}
-
-        {tab === "manage" && (
-          <div>
-            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, margin: "0 0 4px", color: "#FFD700" }}>⚙️ Manage Practices</h2>
-            <p style={{ fontSize: 13, color: "#8B7355", margin: "0 0 16px" }}>Add, edit or remove your sadhana practices.</p>
-            <PracticeManager practices={practices} setPractices={setPractices} />
+            <p style={{ fontSize: 13, color: "#8B7355", margin: "0 0 16px" }}>Configure your streak rewards.</p>
+            <MilestoneEditor username={username} milestones={milestones} setMilestones={setMilestones} />
           </div>
         )}
 
         {tab === "trophies" && (
           <div>
             <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, margin: "0 0 4px", color: "#FFD700" }}>🏆 Your Achievements</h2>
-            <p style={{ fontSize: 13, color: "#8B7355", margin: "0 0 16px" }}>Trophies earned across all practices.</p>
-            {practices.map(pr => {
-              const streak = getStreak(pr.id);
-              const nextM = milestones.find(m => m.days > streak);
-              return (
-                <div key={pr.id} style={{
-                  marginBottom: 16, padding: 16, borderRadius: 14,
-                  background: "rgba(255,255,255,0.03)", border: "1px solid rgba(199,123,48,0.1)",
-                }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
-                    <span style={{ fontSize: 22 }}>{pr.icon}</span>
-                    <span style={{ fontWeight: 700, fontSize: 15 }}>{pr.name}</span>
-                    <span style={{ marginLeft: "auto", fontSize: 14, color: "#C77B30" }}>🔥 {streak}d</span>
-                  </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                    {milestones.map((m, i) => {
-                      const unlocked = streak >= m.days;
-                      return (
-                        <div key={i} style={{
-                          padding: "8px 14px", borderRadius: 10,
-                          background: unlocked ? "linear-gradient(135deg, rgba(199,123,48,0.15), rgba(255,215,0,0.08))" : "rgba(255,255,255,0.03)",
-                          border: `1px solid ${unlocked ? "rgba(255,215,0,0.25)" : "rgba(255,255,255,0.05)"}`,
-                          opacity: unlocked ? 1 : 0.3, textAlign: "center", minWidth: 72,
-                        }}>
-                          <div style={{ fontSize: 24, marginBottom: 4 }}>{m.gift.split(" ")[0]}</div>
-                          <div style={{ fontSize: 10, color: unlocked ? "#FFD700" : "#666" }}>Day {m.days}</div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  {nextM && <div style={{ marginTop: 10, fontSize: 12, color: "#8B7355" }}>Next: {nextM.gift} — {nextM.days - streak} days away</div>}
-                </div>
-              );
-            })}
+            <p style={{ fontSize: 13, color: "#8B7355", margin: "0 0 16px" }}>Trophies earned for Navkar Mantra Writing.</p>
+
             <div style={{
-              marginTop: 8, padding: 24, borderRadius: 14, textAlign: "center",
+              padding: 16, borderRadius: 14, marginBottom: 16,
+              background: "rgba(255,255,255,0.03)", border: "1px solid rgba(199,123,48,0.1)",
+            }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+                <span style={{ fontSize: 24 }}>{PRACTICE.icon}</span>
+                <span style={{ fontWeight: 700, fontSize: 16 }}>{PRACTICE.name}</span>
+                <span style={{ marginLeft: "auto", fontSize: 15, color: "#C77B30" }}>🔥 {streak}d</span>
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                {milestones.map((m, i) => {
+                  const unlocked = streak >= m.days;
+                  return (
+                    <div key={i} title={m.message} style={{
+                      padding: "10px 16px", borderRadius: 12,
+                      background: unlocked ? "linear-gradient(135deg, rgba(199,123,48,0.15), rgba(255,215,0,0.08))" : "rgba(255,255,255,0.03)",
+                      border: `1px solid ${unlocked ? "rgba(255,215,0,0.25)" : "rgba(255,255,255,0.05)"}`,
+                      opacity: unlocked ? 1 : 0.3, textAlign: "center", minWidth: 80,
+                    }}>
+                      <div style={{ fontSize: 28, marginBottom: 4 }}>{m.gift.split(" ")[0]}</div>
+                      <div style={{ fontSize: 10, color: unlocked ? "#FFD700" : "#666" }}>Day {m.days}</div>
+                      {unlocked && <div style={{ fontSize: 9, color: "#8B7355", marginTop: 2 }}>Earned!</div>}
+                    </div>
+                  );
+                })}
+              </div>
+              {milestones.find(m => m.days > streak) && (
+                <div style={{ marginTop: 12, fontSize: 12, color: "#8B7355" }}>
+                  Next: {milestones.find(m => m.days > streak).gift} — {milestones.find(m => m.days > streak).days - streak} days away
+                </div>
+              )}
+            </div>
+
+            <div style={{
+              padding: 24, borderRadius: 14, textAlign: "center",
               background: "linear-gradient(135deg, rgba(199,123,48,0.08), rgba(139,94,60,0.04))",
               border: "1px solid rgba(199,123,48,0.15)",
             }}>
-              <div style={{ fontSize: 40, fontFamily: "'Playfair Display', serif", fontWeight: 700, background: "linear-gradient(135deg, #C77B30, #FFD700)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
+              <div style={{ fontSize: 48, fontFamily: "'Playfair Display', serif", fontWeight: 700, background: "linear-gradient(135deg, #C77B30, #FFD700)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
                 {earnedGifts.length}
               </div>
               <div style={{ fontSize: 13, color: "#8B7355", marginTop: 4 }}>
-                Total Trophies · {Object.keys(logs).length} Days Logged
+                Trophies Earned · {Object.keys(logs).length} Days Logged
               </div>
             </div>
           </div>
@@ -834,4 +818,19 @@ export default function App() {
       <GiftPopup milestone={popup} onClose={() => setPopup(null)} />
     </div>
   );
+}
+
+// --- Root ---
+export default function App() {
+  const [currentUser, setCurrentUser] = useState(() => getCurrentUser());
+
+  const handleLogin = (username) => setCurrentUser(username);
+
+  const handleLogout = () => {
+    persistCurrentUser(null);
+    setCurrentUser(null);
+  };
+
+  if (!currentUser) return <LoginScreen onLogin={handleLogin} />;
+  return <TrackerApp username={currentUser} onLogout={handleLogout} />;
 }
