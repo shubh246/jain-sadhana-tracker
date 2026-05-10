@@ -50,7 +50,13 @@ const JAIN_QUOTES = [
 ];
 
 // --- Utility ---
-const today = () => new Date().toISOString().split("T")[0];
+const localKey = (d) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+const today = () => localKey(new Date());
 const formatDate = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
 const SHARED_STYLES = `
@@ -205,7 +211,7 @@ function CalendarHeatmap({ logs }) {
   for (let i = 34; i >= 0; i--) {
     const d = new Date(now);
     d.setDate(d.getDate() - i);
-    const key = d.toISOString().split("T")[0];
+    const key = localKey(d);
     const done = logs[key]?.[PRACTICE.id]?.done;
     cells.push(
       <div key={key} title={`${formatDate(key)}${done ? " ✓" : ""}`} style={{
@@ -458,16 +464,16 @@ function TrackerApp({ username, onLogout }) {
     const pid = PRACTICE.id;
     let streak = 0;
     const d = new Date();
-    const todayKey = d.toISOString().split("T")[0];
+    const todayKey = localKey(d);
     const todayDone = logs[todayKey]?.[pid]?.done;
     if (!todayDone) {
       const y = new Date(d); y.setDate(y.getDate() - 1);
-      if (!logs[y.toISOString().split("T")[0]]?.[pid]?.done) return 0;
+      if (!logs[localKey(y)]?.[pid]?.done) return 0;
     }
     const start = todayDone ? new Date() : (() => { const x = new Date(); x.setDate(x.getDate() - 1); return x; })();
     for (let i = 0; i < 1000; i++) {
       const dd = new Date(start); dd.setDate(dd.getDate() - i);
-      if (logs[dd.toISOString().split("T")[0]]?.[pid]?.done) streak++;
+      if (logs[localKey(dd)]?.[pid]?.done) streak++;
       else break;
     }
     return streak;
