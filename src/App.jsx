@@ -31,7 +31,7 @@ function saveJSON(username, key, value) {
 }
 
 // --- Defaults ---
-const PRACTICE = { id: "writing", name: "Navkar Mantra Writing", icon: "✍️", target: 12, unit: "times", color: "#C77B30" };
+const PRACTICE = { id: "writing", name: "Navkar Mantra Writing", icon: "✍️", description: "Write Navkar Mantra 12 times", color: "#C77B30" };
 
 const DEFAULT_MILESTONES = [
   { days: 7, gift: "🪷 Lotus Badge", message: "Jai Jinendra! 7 days of devotion!" },
@@ -478,32 +478,16 @@ function TrackerApp({ username, onLogout }) {
     const pid = PRACTICE.id;
     const updated = { ...logs };
     if (!updated[d]) updated[d] = {};
-    if (!updated[d][pid]) updated[d][pid] = { done: false, count: 0 };
-    updated[d][pid].done = !updated[d][pid].done;
+    if (!updated[d][pid]) updated[d][pid] = { done: false };
+    const wasDown = updated[d][pid].done;
+    updated[d][pid].done = !wasDown;
     setLogs(updated);
     saveJSON(username, "logs", updated);
-    if (updated[d][pid].done) {
-      const newStreak = getStreak() + (logs[d]?.[pid]?.done ? 0 : 1);
-      const hit = milestones.find(m => m.days === newStreak);
-      if (hit) setTimeout(() => setPopup(hit), 400);
-    }
-  };
-
-  const updateCount = (delta) => {
-    const d = today();
-    const pid = PRACTICE.id;
-    const updated = { ...logs };
-    if (!updated[d]) updated[d] = {};
-    if (!updated[d][pid]) updated[d][pid] = { done: false, count: 0 };
-    updated[d][pid].count = Math.max(0, (updated[d][pid].count || 0) + delta);
-    if (updated[d][pid].count >= PRACTICE.target && !updated[d][pid].done) {
-      updated[d][pid].done = true;
+    if (!wasDown) {
       const newStreak = getStreak() + 1;
       const hit = milestones.find(m => m.days === newStreak);
       if (hit) setTimeout(() => setPopup(hit), 400);
     }
-    setLogs(updated);
-    saveJSON(username, "logs", updated);
   };
 
   useEffect(() => {
@@ -530,7 +514,7 @@ function TrackerApp({ username, onLogout }) {
   }, [alerts]);
 
   const streak = getStreak();
-  const todayLog = logs[today()]?.[PRACTICE.id] || { done: false, count: 0 };
+  const todayLog = logs[today()]?.[PRACTICE.id] || { done: false };
   const earnedGifts = milestones.filter(m => streak >= m.days);
 
   const tabs = [
@@ -583,9 +567,7 @@ function TrackerApp({ username, onLogout }) {
             <div style={{ fontSize: 10, color: "#8B7355", marginTop: 2 }}>Day Streak</div>
           </div>
           <div style={{ textAlign: "center" }}>
-            <div style={{ fontSize: 22, fontWeight: 700, fontFamily: "'Playfair Display', serif", color: todayLog.done ? "#4CAF50" : "#E8D5B5" }}>
-              {todayLog.count}/{PRACTICE.target}
-            </div>
+            <div style={{ fontSize: 28 }}>{todayLog.done ? "✅" : "⭕"}</div>
             <div style={{ fontSize: 10, color: "#8B7355", marginTop: 2 }}>Today</div>
           </div>
           <div style={{ textAlign: "center" }}>
@@ -628,90 +610,62 @@ function TrackerApp({ username, onLogout }) {
 
             {/* Practice Card */}
             <div style={{
-              marginBottom: 16, borderRadius: 16, overflow: "hidden",
+              marginBottom: 16, borderRadius: 20, overflow: "hidden",
               background: todayLog.done
-                ? "linear-gradient(135deg, rgba(76,175,80,0.08), rgba(199,123,48,0.06))"
+                ? "linear-gradient(135deg, rgba(76,175,80,0.1), rgba(199,123,48,0.08))"
                 : "rgba(255,255,255,0.03)",
-              border: `1px solid ${todayLog.done ? "rgba(76,175,80,0.2)" : "rgba(199,123,48,0.1)"}`,
-              transition: "all 0.3s",
+              border: `1px solid ${todayLog.done ? "rgba(76,175,80,0.3)" : "rgba(199,123,48,0.15)"}`,
+              transition: "all 0.4s",
             }}>
+              {/* Task header — tap to expand */}
               <div style={{
-                display: "flex", alignItems: "center", gap: 12, padding: "16px 16px", cursor: "pointer",
+                display: "flex", alignItems: "center", gap: 14, padding: "18px 18px",
+                cursor: "pointer",
               }} onClick={() => setExpanded(e => !e)}>
                 <div style={{
-                  width: 50, height: 50, borderRadius: 14,
-                  background: `linear-gradient(135deg, ${PRACTICE.color}33, ${PRACTICE.color}11)`,
+                  width: 52, height: 52, borderRadius: 14, flexShrink: 0,
+                  background: `linear-gradient(135deg, ${PRACTICE.color}44, ${PRACTICE.color}11)`,
                   display: "flex", alignItems: "center", justifyContent: "center",
-                  fontSize: 26, border: `1px solid ${PRACTICE.color}44`,
+                  fontSize: 28, border: `1px solid ${PRACTICE.color}55`,
                 }}>{PRACTICE.icon}</div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#E8D5B5", marginBottom: 3 }}>{PRACTICE.name}</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: "#E8D5B5", marginBottom: 4 }}>{PRACTICE.name}</div>
                   <div style={{ fontSize: 12, color: "#8B7355" }}>
-                    {todayLog.count}/{PRACTICE.target} {PRACTICE.unit} · {streak > 0 ? `🔥 ${streak}d streak` : "Start your streak!"}
+                    {PRACTICE.description} · {streak > 0 ? `🔥 ${streak}d streak` : "Start your streak!"}
                   </div>
                 </div>
-                <button onClick={e => { e.stopPropagation(); toggleDone(); }} style={{
-                  width: 42, height: 42, borderRadius: 12,
-                  background: todayLog.done ? "linear-gradient(135deg, #4CAF50, #388E3C)" : "rgba(255,255,255,0.06)",
-                  border: todayLog.done ? "none" : "1px solid rgba(199,123,48,0.2)",
-                  color: "#FFF", fontSize: 22, cursor: "pointer",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  transition: "all 0.3s",
-                }}>{todayLog.done ? "✓" : "○"}</button>
+                <span style={{ fontSize: 13, color: "#8B7355" }}>{expanded ? "▲" : "▼"}</span>
               </div>
 
+              {/* Big tap-to-complete button */}
+              <div style={{ padding: "0 18px 20px" }}>
+                <button onClick={toggleDone} style={{
+                  width: "100%", padding: "18px", borderRadius: 14, cursor: "pointer",
+                  background: todayLog.done
+                    ? "linear-gradient(135deg, #4CAF50, #388E3C)"
+                    : "linear-gradient(135deg, #C77B30, #8B5E3C)",
+                  border: "none", color: "#FFF", fontSize: 17, fontWeight: 700,
+                  fontFamily: "'Nunito', sans-serif", letterSpacing: 0.5,
+                  boxShadow: todayLog.done
+                    ? "0 4px 20px rgba(76,175,80,0.3)"
+                    : "0 4px 20px rgba(199,123,48,0.3)",
+                  transition: "all 0.3s",
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: 10,
+                }}>
+                  <span style={{ fontSize: 22 }}>{todayLog.done ? "✓" : "🙏"}</span>
+                  {todayLog.done ? "Done for Today — Jai Jinendra!" : "Mark as Done"}
+                </button>
+              </div>
+
+              {/* Expanded details */}
               {expanded && (
                 <div style={{
-                  padding: "0 16px 20px", borderTop: "1px solid rgba(199,123,48,0.08)",
+                  padding: "0 18px 20px", borderTop: "1px solid rgba(199,123,48,0.08)",
                   animation: "fadeIn 0.2s ease",
                 }}>
-                  {/* Counter */}
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 24, padding: "20px 0 12px" }}>
-                    <button onClick={() => updateCount(-1)} style={{
-                      width: 46, height: 46, borderRadius: "50%",
-                      background: "rgba(199,123,48,0.15)", border: "1px solid rgba(199,123,48,0.2)",
-                      color: "#C77B30", fontSize: 26, cursor: "pointer",
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                    }}>−</button>
-                    <div style={{ textAlign: "center" }}>
-                      <div style={{
-                        fontSize: 56, fontWeight: 700, fontFamily: "'Playfair Display', serif",
-                        color: todayLog.count >= PRACTICE.target ? "#4CAF50" : "#E8D5B5",
-                        lineHeight: 1,
-                      }}>{todayLog.count}</div>
-                      <div style={{ fontSize: 12, color: "#8B7355", marginTop: 4 }}>of {PRACTICE.target} {PRACTICE.unit}</div>
-                    </div>
-                    <button onClick={() => updateCount(1)} style={{
-                      width: 46, height: 46, borderRadius: "50%",
-                      background: "linear-gradient(135deg, #C77B30, #8B5E3C)",
-                      border: "none", color: "#FFF", fontSize: 26, cursor: "pointer",
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                    }}>+</button>
+                  <div style={{ paddingTop: 16 }}>
+                    <MilestoneBar streak={streak} milestones={milestones} />
                   </div>
-
-                  {/* Quick-add buttons */}
-                  <div style={{ display: "flex", gap: 8, justifyContent: "center", marginBottom: 16 }}>
-                    {[1, 3, 6, 12].map(n => (
-                      <button key={n} onClick={() => updateCount(n)} style={{
-                        padding: "6px 16px", borderRadius: 8,
-                        background: "rgba(199,123,48,0.1)", border: "1px solid rgba(199,123,48,0.15)",
-                        color: "#C77B30", fontSize: 13, cursor: "pointer", fontWeight: 600,
-                      }}>+{n}</button>
-                    ))}
-                  </div>
-
-                  {/* Progress bar */}
-                  <div style={{ height: 6, background: "rgba(255,255,255,0.06)", borderRadius: 3, marginBottom: 10 }}>
-                    <div style={{
-                      height: "100%", borderRadius: 3,
-                      width: `${Math.min((todayLog.count / PRACTICE.target) * 100, 100)}%`,
-                      background: `linear-gradient(90deg, ${PRACTICE.color}, #FFD700)`,
-                      transition: "width 0.4s ease",
-                    }} />
-                  </div>
-
-                  <MilestoneBar streak={streak} milestones={milestones} />
-
                   <div style={{ marginTop: 14 }}>
                     <div style={{ fontSize: 10, color: "#8B7355", marginBottom: 4, letterSpacing: 1 }}>LAST 35 DAYS</div>
                     <CalendarHeatmap logs={logs} />
