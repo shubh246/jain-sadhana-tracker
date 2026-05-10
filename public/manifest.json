@@ -1,0 +1,16 @@
+{
+  "name": "Jain Sadhana Streak Tracker",
+  "short_name": "Sadhana",
+  "description": "Track your Jain spiritual practice streaks with reminders and milestone rewards",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0D0A06",
+  "theme_color": "#C77B30",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
